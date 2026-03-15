@@ -1,0 +1,4 @@
+@import "tailwindcss";
+body {
+  @apply bg-slate-50; /* Gives the whole app a light professional gray background */
+}
