@@ -1,4 +1,145 @@
 @import "tailwindcss";
-body {
-  @apply bg-slate-50; /* Gives the whole app a light professional gray background */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer utilities {
+  .glass-panel {
+    @apply bg-white/40 dark:bg-slate-900/40 backdrop-blur-md border border-slate-200/50 dark:border-white/10 shadow-xl dark:shadow-2xl;
+  }
+  .glass-panel-dark {
+    @apply bg-slate-900/40 backdrop-blur-md border border-white/10 shadow-2xl;
+  }
+}
+
+/* React Calendar Premium Glassmorphism Overrides */
+.react-calendar {
+  width: 100%;
+  background: transparent !important;
+  border: none !important;
+  font-family: inherit !important;
+}
+
+.react-calendar__navigation {
+  margin-bottom: 1.5rem;
+  display: flex;
+}
+
+.react-calendar__navigation button {
+  color: #475569; /* text-slate-600 */
+  min-width: 44px;
+  background: transparent;
+  font-size: 1rem;
+  font-weight: 900;
+  border-radius: 1rem;
+  transition: all 0.3s ease;
+  padding: 0.5rem;
+  border: 0;
+  cursor: pointer;
+}
+
+.dark .react-calendar__navigation button {
+  color: #cbd5e1; /* text-slate-300 */
+}
+
+.react-calendar__navigation button:disabled {
+  background-color: transparent !important;
+  opacity: 0.3;
+  cursor: default;
+}
+
+.react-calendar__navigation button:enabled:hover,
+.react-calendar__navigation button:enabled:focus {
+  background-color: #f1f5f9; /* bg-slate-100 */
+  color: #4f46e5; /* text-indigo-600 */
+}
+
+.dark .react-calendar__navigation button:enabled:hover,
+.dark .react-calendar__navigation button:enabled:focus {
+  background-color: #1e293b; /* bg-slate-800 */
+  color: #6366f1; /* text-indigo-500 */
+}
+
+.react-calendar__month-view__weekdays {
+  text-align: center;
+  text-transform: uppercase;
+  font-weight: 900;
+  font-size: 0.65rem;
+  color: #94a3b8; /* text-slate-400 */
+  letter-spacing: 0.1em;
+  margin-bottom: 0.75rem;
+}
+
+.react-calendar__month-view__weekdays__weekday abbr {
+  text-decoration: none;
+}
+
+.react-calendar__month-view__days__day {
+  color: #475569;
+}
+.dark .react-calendar__month-view__days__day {
+  color: #cbd5e1; /* text-slate-300 */
+}
+.react-calendar__month-view__days__day--weekend {
+  color: #94a3b8; /* text-slate-400 */
+}
+.dark .react-calendar__month-view__days__day--weekend {
+  color: #64748b; /* text-slate-500 */
+}
+
+.react-calendar__tile {
+  position: relative;
+  padding: 0.75rem 0.5rem;
+  background: transparent;
+  border-radius: 1rem !important;
+  font-weight: 800;
+  font-size: 0.875rem;
+  transition: all 0.3s ease;
+  height: 3.5rem;
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+
+.react-calendar__tile:enabled:hover,
+.react-calendar__tile:enabled:focus {
+  background-color: #f8fafc; /* bg-slate-50 */
+  color: #4f46e5;
+  border-color: #e0e7ff; /* indigo-100 */
+}
+
+.dark .react-calendar__tile:enabled:hover,
+.dark .react-calendar__tile:enabled:focus {
+  background-color: #1e293b;
+  color: #818cf8;
+  border-color: rgba(99, 102, 241, 0.2);
+}
+
+.react-calendar__tile--now {
+  background-color: #f1f5f9;
+  color: #4f46e5;
+}
+
+.dark .react-calendar__tile--now {
+  background-color: #0f172a; /* depth */
+  border: 1px dashed rgba(99, 102, 241, 0.4);
+  color: #818cf8;
+}
+
+.react-calendar__tile--active {
+  background-color: #4f46e5 !important; /* bg-indigo-600 */
+  color: white !important;
+  box-shadow: 0 10px 25px -5px rgba(99, 102, 241, 0.4) !important;
+  border-color: transparent !important;
+}
+
+.react-calendar__tile--active:enabled:hover,
+.react-calendar__tile--active:enabled:focus {
+  background-color: #4338ca !important; /* indigo-700 */
+}
+
+.dark .react-calendar__tile--active {
+  background-color: #4f46e5 !important;
+  color: white !important;
 }

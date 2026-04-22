@@ -1,52 +1,62 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useContext } from 'react';
 import axios from 'axios';
-import { IndianRupee, Plus, Trash2, Edit2, Wallet, PieChart as ChartIcon, LayoutDashboard, LogOut, ArrowUpCircle, ArrowDownCircle, TrendingUp, X, Clock, Calendar, RefreshCcw } from 'lucide-react';
+import { IndianRupee, Plus, Trash2, Edit2, Wallet, PieChart as ChartIcon, LayoutDashboard, LogOut, ArrowUpCircle, ArrowDownCircle, TrendingUp, X, Clock, Calendar, RefreshCcw, ListFilter, Sun, Moon, Monitor, CheckCircle, Menu, AlertTriangle } from 'lucide-react';
 import Analytics from './Analytics';
 import Auth from './Auth';
+import Landing from './Landing';
 import SavingsGoals from './SavingsGoals';
 import Investments from './Investments';
+import BudgetOverview from './BudgetOverview';
+import MonthlyMoneyMeters from './MonthlyMoneyMeters';
+import CalendarWidget from './CalendarWidget';
+import RecurringTransactions from './RecurringTransactions';
+import { GlobalContext } from './context/GlobalState';
+import { ThemeContext } from './context/ThemeContext';
 
 function App() {
-  const [user, setUser] = useState(JSON.parse(localStorage.getItem('user')));
-  const [transactions, setTransactions] = useState([]);
-  const [budgets, setBudgets] = useState([]);
-  const [goals, setGoals] = useState([]);
-  const [investments, setInvestments] = useState([]);
-  
-  const [view, setView] = useState('dashboard'); // dashboard, analytics, investments
+  const { user, logout, transactions, budgets, goals, recurring, fetchData } = useContext(GlobalContext);
+  const { theme, setTheme } = useContext(ThemeContext);
+
+  const [view, setView] = useState('dashboard'); // dashboard, transactions, analytics, investments, recurring
   const [showForm, setShowForm] = useState(false);
+  const [showAuth, setShowAuth] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [rollover, setRollover] = useState(false);
-  
-  // FORM STATE - Includes the new 'tag' field for Need vs Want
-  const [form, setForm] = useState({ title: '', amount: '', category: 'Food', type: 'expense', tag: 'Need' });
+  const [transactionFilter, setTransactionFilter] = useState('All');
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [toast, setToast] = useState(null);
 
-  useEffect(() => { if (user) fetchData(); }, [user]);
+  const [form, setForm] = useState({ title: '', amount: '', date: new Date().toISOString().split('T')[0], category: 'Food', type: 'expense', tag: 'Need' });
 
-  const fetchData = async () => {
-    try {
-      const [resT, resB, resG, resI] = await Promise.all([
-        axios.get('http://localhost:5000/api/expenses'),
-        axios.get('http://localhost:5000/api/budgets'),
-        axios.get('http://localhost:5000/api/goals'),
-        axios.get('http://localhost:5000/api/investments')
-      ]);
-      setTransactions(resT.data);
-      setBudgets(resB.data);
-      setGoals(resG.data);
-      setInvestments(resI.data);
-    } catch (err) { console.error("Fetch Error", err); }
+  const showToast = (message, type = 'success') => {
+      setToast({ message, type });
+      setTimeout(() => setToast(null), 4000);
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
         if (editingId) {
-            await axios.put(`http://localhost:5000/api/expenses/${editingId}`, form);
+            await axios.put(`http://localhost:5000/api/transactions/${editingId}`, form);
         } else {
-            await axios.post('http://localhost:5000/api/expenses', form);
+            await axios.post('http://localhost:5000/api/transactions', form);
         }
-        setForm({ title: '', amount: '', category: 'Food', type: 'expense', tag: 'Need' });
+
+        let toastMessage = `Successfully ${editingId ? 'updated' : 'added'} ${form.type}!`;
+        let toastType = 'success';
+        
+        if (form.type === 'expense') {
+            const currentSpent = transactions.filter(t => t.category === form.category && t.type === 'expense' && t._id !== editingId).reduce((a,c) => a + Number(c.amount), 0);
+            const categoryBudget = budgets?.find(b => b.category === form.category)?.limit || 5000;
+            if (currentSpent + Number(form.amount) > categoryBudget) {
+                toastMessage = `Warning: You have exceeded your budget for ${form.category}!`;
+                toastType = 'warning';
+            }
+        }
+        
+        showToast(toastMessage, toastType);
+
+        setForm({ title: '', amount: '', date: new Date().toISOString().split('T')[0], category: 'Food', type: 'expense', tag: 'Need' });
         setEditingId(null);
         setShowForm(false);
         fetchData();
@@ -56,45 +66,83 @@ function App() {
   const deleteTransaction = async (id) => {
     if (window.confirm("Delete this transaction?")) {
       try {
-        await axios.delete(`http://localhost:5000/api/expenses/${id}`);
+        await axios.delete(`http://localhost:5000/api/transactions/${id}`);
         fetchData();
       } catch (err) { alert("Error deleting transaction"); }
     }
   };
 
-  // --- Financial Calculations ---
+  // --- Financial Calculations (Corrected according to the prompt) ---
   const totalIncome = transactions.filter(t => t.type === 'income').reduce((a, c) => a + Number(c.amount), 0);
   const totalExpense = transactions.filter(t => t.type === 'expense').reduce((a, c) => a + Number(c.amount), 0);
-  const totalInvested = investments.reduce((a, c) => a + Number(c.amount), 0);
-  const balance = (totalIncome - totalExpense) + (rollover ? 5000 : 0);
+  const totalInvested = transactions.filter(t => t.type === 'investment').reduce((a, c) => a + Number(c.amount), 0);
+  
+  // Net Balance = Total Income - (Total Expenses + Total Investments)
+  const balance = totalIncome - (totalExpense + totalInvested);
 
-  if (!user) return <Auth setUser={setUser} />;
+  // Unified Transactions filtering
+  const filteredTransactions = transactions.filter(t => {
+      if (transactionFilter === 'All') return true;
+      if (transactionFilter === 'Income') return t.type === 'income';
+      if (transactionFilter === 'Expense') return t.type === 'expense';
+      if (transactionFilter === 'Investment') return t.type === 'investment';
+      return true;
+  });
+
+  if (!user) {
+      if (showAuth) return <Auth onBack={() => setShowAuth(false)} />;
+      return <Landing onAuthClick={() => setShowAuth(true)} />;
+  }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col md:flex-row font-sans">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col md:flex-row font-sans transition-colors duration-500">
       
       {/* Sidebar Navigation */}
-      <aside className="w-full md:w-64 bg-slate-900 text-white p-6 shrink-0 flex flex-col justify-between min-h-screen shadow-2xl">
+      <aside className={`w-full ${isSidebarOpen ? 'md:w-64' : 'md:w-28'} bg-slate-900 text-white p-6 shrink-0 flex flex-col justify-between min-h-screen shadow-2xl transition-all duration-500`}>
         <div>
-          <div className="flex items-center gap-3 mb-12">
-            <div className="bg-indigo-500 p-2.5 rounded-2xl shadow-lg shadow-indigo-500/20"><Wallet size={24} /></div>
-            <h1 className="text-2xl font-black tracking-tighter italic uppercase text-indigo-400">SpendWise</h1>
+          <div className={`flex items-center ${isSidebarOpen ? 'justify-between' : 'justify-center'} mb-12`}>
+            {isSidebarOpen && (
+              <div className="flex items-center gap-3 overflow-hidden">
+                <div className="bg-indigo-500 p-2.5 rounded-2xl shadow-lg shadow-indigo-500/20 shrink-0"><Wallet size={24} /></div>
+                <h1 className="text-2xl font-black tracking-tighter italic uppercase text-indigo-400 whitespace-nowrap">SpendWise</h1>
+              </div>
+            )}
+            <button onClick={() => setIsSidebarOpen(!isSidebarOpen)} className="text-slate-400 hover:text-white transition-colors p-2 bg-slate-800/50 hover:bg-slate-800 rounded-xl shrink-0">
+              <Menu size={20} />
+            </button>
           </div>
           <nav className="space-y-3">
-            <button onClick={() => setView('dashboard')} className={`w-full flex items-center gap-3 p-4 rounded-2xl transition-all duration-300 ${view === 'dashboard' ? 'bg-indigo-600 shadow-xl shadow-indigo-500/20' : 'hover:bg-slate-800 opacity-60'}`}>
-              <LayoutDashboard size={20} /> <span className="font-bold">Dashboard</span>
+            <button onClick={() => setView('dashboard')} title="Dashboard" className={`w-full flex items-center ${isSidebarOpen ? 'gap-3 px-4' : 'justify-center'} py-4 rounded-2xl transition-all duration-300 ${view === 'dashboard' ? 'bg-indigo-600 shadow-xl shadow-indigo-500/20' : 'hover:bg-slate-800 opacity-60'}`}>
+              <LayoutDashboard size={20} /> {isSidebarOpen && <span className="font-bold whitespace-nowrap">Dashboard</span>}
             </button>
-            <button onClick={() => setView('analytics')} className={`w-full flex items-center gap-3 p-4 rounded-2xl transition-all duration-300 ${view === 'analytics' ? 'bg-indigo-600 shadow-xl shadow-indigo-500/20' : 'hover:bg-slate-800 opacity-60'}`}>
-              <ChartIcon size={20} /> <span className="font-bold">Analytics</span>
+            <button onClick={() => setView('transactions')} title="History" className={`w-full flex items-center ${isSidebarOpen ? 'gap-3 px-4' : 'justify-center'} py-4 rounded-2xl transition-all duration-300 ${view === 'transactions' ? 'bg-indigo-600 shadow-xl shadow-indigo-500/20' : 'hover:bg-slate-800 opacity-60'}`}>
+              <ListFilter size={20} /> {isSidebarOpen && <span className="font-bold whitespace-nowrap">History</span>}
             </button>
-            <button onClick={() => setView('investments')} className={`w-full flex items-center gap-3 p-4 rounded-2xl transition-all duration-300 ${view === 'investments' ? 'bg-indigo-600 shadow-xl shadow-indigo-500/20' : 'hover:bg-slate-800 opacity-60'}`}>
-              <TrendingUp size={20} /> <span className="font-bold">Investments</span>
+            <button onClick={() => setView('analytics')} title="Analytics" className={`w-full flex items-center ${isSidebarOpen ? 'gap-3 px-4' : 'justify-center'} py-4 rounded-2xl transition-all duration-300 ${view === 'analytics' ? 'bg-indigo-600 shadow-xl shadow-indigo-500/20' : 'hover:bg-slate-800 opacity-60'}`}>
+              <ChartIcon size={20} /> {isSidebarOpen && <span className="font-bold whitespace-nowrap">Analytics</span>}
+            </button>
+            <button onClick={() => setView('budget')} title="Budget" className={`w-full flex items-center ${isSidebarOpen ? 'gap-3 px-4' : 'justify-center'} py-4 rounded-2xl transition-all duration-300 ${view === 'budget' ? 'bg-indigo-600 shadow-xl shadow-indigo-500/20' : 'hover:bg-slate-800 opacity-60'}`}>
+              <CheckCircle size={20} /> {isSidebarOpen && <span className="font-bold whitespace-nowrap">Budget</span>}
+            </button>
+            <button onClick={() => setView('recurring')} title="Recurring" className={`w-full flex items-center ${isSidebarOpen ? 'gap-3 px-4' : 'justify-center'} py-4 rounded-2xl transition-all duration-300 ${view === 'recurring' ? 'bg-emerald-600 shadow-xl shadow-emerald-500/20 text-white' : 'hover:bg-slate-800 opacity-60 text-slate-300'}`}>
+              <RefreshCcw size={20} /> {isSidebarOpen && <span className="font-bold text-emerald-100 whitespace-nowrap">Recurring</span>}
+            </button>
+            <button onClick={() => setView('investments')} title="Investments" className={`w-full flex items-center ${isSidebarOpen ? 'gap-3 px-4' : 'justify-center'} py-4 rounded-2xl transition-all duration-300 ${view === 'investments' ? 'bg-indigo-600 shadow-xl shadow-indigo-500/20' : 'hover:bg-slate-800 opacity-60'}`}>
+              <TrendingUp size={20} /> {isSidebarOpen && <span className="font-bold whitespace-nowrap">Investments</span>}
             </button>
           </nav>
         </div>
-        <div className="mt-10 border-t border-slate-800 pt-8">
-          <p className="text-slate-500 text-[10px] font-black uppercase tracking-[0.2em] mb-4">Account: {user.name}</p>
-          <button onClick={() => {localStorage.clear(); setUser(null);}} className="w-full text-rose-400 flex items-center justify-center gap-2 p-3 rounded-xl border border-rose-400/20 hover:bg-rose-500 hover:text-white transition-all font-bold text-sm"><LogOut size={16} /> Logout</button>
+        <div className="mt-10 border-t border-slate-800 pt-8 space-y-6">
+          {/* Theme Toggles */}
+          <div className={`bg-slate-800/50 p-1.5 rounded-2xl flex ${isSidebarOpen ? 'items-center justify-between flex-row' : 'flex-col gap-2'} ring-1 ring-slate-700/50`}>
+             <button onClick={() => setTheme('light')} title="Light Mode" className={`flex-1 flex justify-center py-2.5 rounded-xl transition-all duration-300 ${theme === 'light' ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/20' : 'text-slate-400 hover:text-white hover:bg-slate-700/50'}`}><Sun size={16} /></button>
+             <button onClick={() => setTheme('system')} title="System Theme" className={`flex-1 flex justify-center py-2.5 rounded-xl transition-all duration-300 ${theme === 'system' ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/20' : 'text-slate-400 hover:text-white hover:bg-slate-700/50'}`}><Monitor size={16} /></button>
+             <button onClick={() => setTheme('dark')} title="Dark Mode" className={`flex-1 flex justify-center py-2.5 rounded-xl transition-all duration-300 ${theme === 'dark' ? 'bg-indigo-500 text-white shadow-lg shadow-indigo-500/20' : 'text-slate-400 hover:text-white hover:bg-slate-700/50'}`}><Moon size={16} /></button>
+          </div>
+          <div>
+            {isSidebarOpen && <p className="text-slate-500 text-[10px] font-black uppercase tracking-[0.2em] mb-4 overflow-hidden whitespace-nowrap">Account: {user.name}</p>}
+            <button onClick={logout} title="Logout" className={`w-full text-rose-400 flex items-center justify-center ${isSidebarOpen ? 'gap-2 px-3' : ''} py-3 rounded-xl border border-rose-400/20 hover:bg-rose-500 hover:text-white transition-all font-bold text-sm`}><LogOut size={16} /> {isSidebarOpen && <span className="whitespace-nowrap">Logout</span>}</button>
+          </div>
         </div>
       </aside>
 
@@ -102,11 +150,12 @@ function App() {
         
         {view === 'dashboard' ? (
           <>
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6 mb-10">
-              <h2 className="text-4xl font-black text-slate-900 tracking-tight">Financial Hub</h2>
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6 mb-10">
+              <h2 className="text-4xl font-black text-slate-900 dark:text-white tracking-tight">Financial Hub</h2>
               <div className="flex gap-3 w-full sm:w-auto">
-                <button onClick={() => {setForm({title:'', amount:'', category:'Salary', type:'income', tag:'Need'}); setEditingId(null); setShowForm(true);}} className="flex-1 bg-emerald-100 text-emerald-700 px-6 py-3 rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-emerald-200 transition">+ Income</button>
-                <button onClick={() => {setForm({title:'', amount:'', category:'Food', type:'expense', tag:'Need'}); setEditingId(null); setShowForm(true);}} className="flex-1 bg-indigo-600 text-white px-6 py-3 rounded-2xl font-black text-xs uppercase tracking-widest shadow-xl shadow-indigo-100 hover:bg-indigo-700 transition">+ Expense</button>
+                <button onClick={() => {setForm({title:'', amount:'', date: new Date().toISOString().split('T')[0], category:'Salary', type:'income', tag:'None'}); setEditingId(null); setShowForm(true);}} className="flex-1 bg-emerald-100 text-emerald-700 px-4 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-emerald-200 transition">+ Income</button>
+                <button onClick={() => {setForm({title:'', amount:'', date: new Date().toISOString().split('T')[0], category:'Food', type:'expense', tag:'Need'}); setEditingId(null); setShowForm(true);}} className="flex-1 bg-rose-100 text-rose-700 px-4 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-rose-200 transition">+ Expense</button>
+                <button onClick={() => {setForm({title:'', amount:'', date: new Date().toISOString().split('T')[0], category:'Mutual Fund', type:'investment', tag:'None'}); setEditingId(null); setShowForm(true);}} className="flex-1 bg-indigo-600 text-white px-4 py-3 rounded-xl font-black text-[10px] uppercase tracking-widest hover:bg-indigo-700 transition shadow-xl">+ Investment</button>
               </div>
             </div>
 
@@ -116,20 +165,17 @@ function App() {
                 <div className="absolute -right-4 -top-4 bg-indigo-500/20 w-32 h-32 rounded-full blur-3xl group-hover:bg-indigo-500/40 transition-all duration-500"></div>
                 <p className="opacity-40 text-[10px] font-black uppercase tracking-[0.3em] mb-3 text-indigo-300">Net Balance</p>
                 <h3 className="text-4xl font-black tracking-tighter">₹ {balance.toLocaleString()}</h3>
-                <button onClick={() => setRollover(!rollover)} className="mt-4 flex items-center gap-2 text-[9px] font-black uppercase tracking-widest text-indigo-400 hover:text-white transition-colors">
-                  <RefreshCcw size={12} /> {rollover ? "Surplus Rolled Over" : "Apply Rollover"}
-                </button>
               </div>
-              <div className="bg-white p-8 rounded-[3rem] shadow-sm border border-slate-100 flex flex-col justify-between">
+              <div className="bg-white dark:bg-slate-900 p-8 rounded-[3rem] shadow-sm border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
                 <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mb-1">Monthly Income</p>
                 <h3 className="text-3xl font-black text-emerald-500 tracking-tighter">₹ {totalIncome.toLocaleString()}</h3>
               </div>
-              <div className="bg-white p-8 rounded-[3rem] shadow-sm border border-slate-100 flex flex-col justify-between">
-                <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mb-1">Expenses</p>
+              <div className="bg-white dark:bg-slate-900 p-8 rounded-[3rem] shadow-sm border border-slate-100 dark:border-slate-800 flex flex-col justify-between">
+                <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mb-1">Total Expenses</p>
                 <h3 className="text-3xl font-black text-rose-500 tracking-tighter">₹ {totalExpense.toLocaleString()}</h3>
               </div>
-              <div className="bg-indigo-50 p-8 rounded-[3rem] border border-indigo-100 flex flex-col justify-between">
-                <p className="text-indigo-400 text-[10px] font-black uppercase tracking-widest mb-1">Investments</p>
+              <div className="bg-indigo-50 dark:bg-slate-800/50 p-8 rounded-[3rem] border border-indigo-100 dark:border-slate-700/50 flex flex-col justify-between">
+                <p className="text-indigo-400 text-[10px] font-black uppercase tracking-widest mb-1">Total Investments</p>
                 <h3 className="text-3xl font-black text-indigo-600 tracking-tighter">₹ {totalInvested.toLocaleString()}</h3>
               </div>
             </div>
@@ -137,8 +183,8 @@ function App() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
               <div className="lg:col-span-2 space-y-12">
                 {/* Budget Bars Section */}
-                <div className="bg-white p-10 rounded-[3.5rem] border border-slate-100 shadow-sm">
-                  <h4 className="font-black text-[11px] uppercase tracking-[0.2em] text-slate-400 mb-8 flex items-center gap-2">Budget Limits <div className="h-px bg-slate-100 flex-1"></div></h4>
+                <div className="bg-white dark:bg-slate-900 p-10 rounded-[3.5rem] border border-slate-100 dark:border-slate-800 shadow-sm">
+                  <h4 className="font-black text-[11px] uppercase tracking-[0.2em] text-slate-400 mb-8 flex items-center gap-2">Budget Limits <div className="h-px bg-slate-100 dark:bg-slate-800 flex-1"></div></h4>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-10">
                     {['Food', 'Transport', 'Rent', 'Shopping'].map(cat => {
                       const spent = transactions.filter(t => t.category === cat && t.type === 'expense').reduce((a,c) => a + Number(c.amount), 0);
@@ -155,77 +201,128 @@ function App() {
                   </div>
                 </div>
 
-                {/* Transactions with FIX: Pencil/Trash visible on hover */}
+                {/* Transactions Summary */}
                 <div className="space-y-6">
                    <h4 className="font-black text-slate-800 flex items-center gap-2 mb-4 tracking-tight text-xl"><Clock size={22} className="text-indigo-500" /> Recent Activity</h4>
                    {transactions.length === 0 ? (
-                       <div className="p-16 text-center bg-white rounded-[3rem] border-2 border-dashed border-slate-200 text-slate-400 font-bold italic">No records found. Start by adding a transaction.</div>
+                       <div className="p-16 text-center bg-white dark:bg-slate-900 rounded-[3rem] border-2 border-dashed border-slate-200 dark:border-slate-800 text-slate-400 font-bold italic">No records found. Start by adding a transaction.</div>
                    ) : (
-                       transactions.slice(0, 8).map(t => (
-                        <div key={t._id} className="bg-white p-6 rounded-[2.5rem] flex justify-between items-center border border-slate-50 group transition-all duration-300 hover:border-indigo-200 hover:shadow-xl hover:shadow-indigo-500/5">
+                       transactions.slice(0, 5).map(t => (
+                        <div key={t._id} className="bg-white dark:bg-slate-800/50 p-6 rounded-[2.5rem] flex justify-between items-center border border-slate-50 dark:border-slate-700/50 group transition-all duration-300 hover:border-indigo-200 hover:shadow-xl hover:shadow-indigo-500/5">
                           <div className="flex items-center gap-5">
-                            <div className={`p-4 rounded-2xl ${t.type === 'income' ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'}`}>
-                              {t.type === 'income' ? <ArrowUpCircle size={24} /> : <ArrowDownCircle size={24} />}
+                            <div className={`p-4 rounded-2xl ${t.type === 'income' ? 'bg-emerald-50 text-emerald-600' : t.type === 'investment' ? 'bg-indigo-50 text-indigo-600' : 'bg-rose-50 text-rose-600'}`}>
+                              {t.type === 'income' ? <ArrowUpCircle size={24} /> : t.type === 'investment' ? <TrendingUp size={24} /> : <ArrowDownCircle size={24} />}
                             </div>
                             <div>
                                 <p className="font-bold text-slate-800 text-lg">{t.title}</p>
                                 <div className="flex items-center gap-2">
-                                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{t.category}</span>
-                                    <span className={`text-[9px] font-black px-2 py-0.5 rounded-md ${t.tag === 'Need' ? 'bg-indigo-50 text-indigo-500' : 'bg-amber-50 text-amber-500'}`}>{t.tag || 'Need'}</span>
+                                    <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{t.category} • {new Date(t.date).toLocaleDateString()}</span>
+                                    {t.type === 'expense' && <span className={`text-[9px] font-black px-2 py-0.5 rounded-md ${t.tag === 'Need' ? 'bg-indigo-50 text-indigo-500' : 'bg-amber-50 text-amber-500'}`}>{t.tag}</span>}
                                 </div>
                             </div>
                           </div>
                           
-                          <div className="flex items-center gap-8">
-                            <span className={`font-black text-xl ${t.type === 'income' ? 'text-emerald-500' : 'text-slate-800'}`}>
+                          <div className="flex items-center gap-6">
+                            <span className={`font-black text-xl ${t.type === 'income' ? 'text-emerald-500' : t.type === 'investment' ? 'text-indigo-500' : 'text-slate-800'}`}>
                                 {t.type === 'income' ? '+' : '-'} ₹{Number(t.amount).toLocaleString()}
                             </span>
-                            
-                            <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-all duration-300 translate-x-4 group-hover:translate-x-0">
-                                <button onClick={() => { setForm(t); setEditingId(t._id); setShowForm(true); }} className="p-2.5 text-slate-300 hover:text-indigo-500 hover:bg-indigo-50 rounded-xl transition-all"><Edit2 size={18} /></button>
-                                <button onClick={() => deleteTransaction(t._id)} className="p-2.5 text-slate-300 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all"><Trash2 size={18} /></button>
+                            <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition duration-300">
+                                <button onClick={() => { setForm({...t, date: new Date(t.date).toISOString().split('T')[0]}); setEditingId(t._id); setShowForm(true); }} className="p-2 bg-indigo-50 text-indigo-500 hover:bg-indigo-500 hover:text-white rounded-lg transition shadow-sm"><Edit2 size={16} /></button>
+                                <button onClick={() => deleteTransaction(t._id)} className="p-2 bg-rose-50 text-rose-500 hover:bg-rose-500 hover:text-white rounded-lg transition shadow-sm"><Trash2 size={16} /></button>
                             </div>
                           </div>
                         </div>
                       ))
+                   )}
+                   {transactions.length > 5 && (
+                       <button onClick={() => setView('transactions')} className="w-full mt-4 text-sm font-bold text-slate-400 hover:text-indigo-600">View History</button>
                    )}
                 </div>
               </div>
 
               {/* Right Side Widgets */}
               <div className="lg:col-span-1 space-y-8">
+                <CalendarWidget transactions={transactions} />
                 <SavingsGoals goals={goals} refresh={fetchData} />
-                
-                {/* Recurring Bills Widget */}
-                <div className="bg-slate-900 p-8 rounded-[3rem] text-white shadow-2xl relative overflow-hidden">
-                    <Calendar className="absolute -right-4 -bottom-4 opacity-5" size={120} />
-                    <h4 className="font-black text-xs uppercase tracking-[0.2em] mb-6 flex items-center gap-2 text-indigo-400">Recurring Bills</h4>
-                    <div className="space-y-4">
-                        {transactions.filter(t => t.category === 'Rent' || t.title.toLowerCase().includes('bill')).slice(0,3).map(bill => (
-                            <div key={bill._id} className="flex justify-between items-center bg-white/5 p-4 rounded-2xl border border-white/5 backdrop-blur-sm">
-                                <span className="text-sm font-bold opacity-80">{bill.title}</span>
-                                <span className="text-sm font-black text-indigo-400">₹{Number(bill.amount).toLocaleString()}</span>
-                            </div>
-                        ))}
-                    </div>
-                </div>
               </div>
             </div>
           </>
+        ) : view === 'transactions' ? (
+          
+          <div className="space-y-8 animate-in fade-in duration-500">
+             <div className="flex justify-between items-center mb-6">
+                <h2 className="text-4xl font-black text-slate-900 dark:text-white tracking-tight">History</h2>
+                <select className="p-3 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold focus:outline-indigo-500 shadow-sm dark:text-white" value={transactionFilter} onChange={e => setTransactionFilter(e.target.value)}>
+                    <option value="All">All Types</option>
+                    <option value="Income">Income Only</option>
+                    <option value="Expense">Expenses Only</option>
+                    <option value="Investment">Investments Only</option>
+                </select>
+             </div>
+
+             <MonthlyMoneyMeters transactions={transactions} />
+
+             <div className="bg-white dark:bg-slate-900 p-8 rounded-[3rem] shadow-sm border border-slate-100 dark:border-slate-800 min-h-[500px]">
+                {filteredTransactions.length === 0 ? (
+                    <div className="flex h-64 items-center justify-center text-slate-400 font-bold italic">No transactions match your filter.</div>
+                ) : (
+                    <div className="space-y-4">
+                        {filteredTransactions.map(t => (
+                            <div key={t._id} className="bg-slate-50 dark:bg-slate-800/50 p-6 rounded-3xl flex justify-between items-center border border-slate-100 dark:border-slate-700/50 group transition hover:border-indigo-200 dark:hover:border-indigo-500/30 hover:shadow-lg">
+                                <div className="flex items-center gap-5">
+                                    <div className={`p-4 rounded-2xl ${t.type === 'income' ? 'bg-emerald-100 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400' : t.type === 'investment' ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400' : 'bg-rose-100 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400'}`}>
+                                        {t.type === 'income' ? <ArrowUpCircle size={20} /> : t.type === 'investment' ? <TrendingUp size={20} /> : <ArrowDownCircle size={20} />}
+                                    </div>
+                                    <div>
+                                        <p className="font-bold text-slate-800 dark:text-slate-200">{t.title}</p>
+                                        <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">{t.category} • {new Date(t.date).toLocaleDateString()}</p>
+                                    </div>
+                                </div>
+                                <div className="flex items-center gap-6">
+                                    <span className={`font-black text-lg ${t.type === 'income' ? 'text-emerald-500' : t.type === 'investment' ? 'text-indigo-500' : 'text-slate-800'}`}>
+                                        {t.type === 'income' ? '+' : '-'} ₹{Number(t.amount).toLocaleString()}
+                                    </span>
+                                    <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition duration-300">
+                                        <button onClick={() => { setForm({...t, date: new Date(t.date).toISOString().split('T')[0]}); setEditingId(t._id); setShowForm(true); }} className="p-2 bg-indigo-50 text-indigo-500 hover:bg-indigo-500 hover:text-white rounded-lg transition"><Edit2 size={16} /></button>
+                                        <button onClick={() => deleteTransaction(t._id)} className="p-2 bg-rose-50 text-rose-500 hover:bg-rose-500 hover:text-white rounded-lg transition"><Trash2 size={16} /></button>
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                )}
+             </div>
+          </div>
+
         ) : view === 'analytics' ? (
-          <Analytics transactions={transactions} investments={investments} />
+          <Analytics transactions={transactions} />
+        ) : view === 'budget' ? (
+          <BudgetOverview transactions={transactions} budgets={budgets} refresh={fetchData} />
+        ) : view === 'recurring' ? (
+          <RecurringTransactions recurring={recurring} refresh={fetchData} />
         ) : (
-          <Investments data={investments} refresh={fetchData} />
+          <Investments transactions={transactions} refresh={fetchData} />
+        )}
+
+        {/* Toast Notification */}
+        {toast && (
+          <div className="fixed bottom-6 right-6 z-[200] animate-in slide-in-from-bottom-5 fade-in duration-300">
+            <div className={`flex items-center gap-3 p-4 rounded-2xl shadow-2xl border font-bold ${toast.type === 'warning' ? 'bg-amber-50 text-amber-600 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/30' : 'bg-emerald-50 text-emerald-600 border-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-400 dark:border-emerald-500/30'}`}>
+               {toast.type === 'warning' ? <AlertTriangle size={20} /> : <CheckCircle size={20} />}
+               <p>{toast.message}</p>
+               <button onClick={() => setToast(null)} className="ml-4 opacity-50 hover:opacity-100 transition-opacity"><X size={16}/></button>
+            </div>
+          </div>
         )}
 
         {/* --- GLOBAL TRANSACTION MODAL --- */}
         {showForm && (
           <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-md flex items-center justify-center p-6 z-[100]">
-            <div className="bg-white p-10 rounded-[3.5rem] shadow-2xl w-full max-w-lg animate-in fade-in zoom-in duration-300">
+            <div className="bg-white dark:bg-slate-900 p-10 rounded-[3.5rem] shadow-2xl w-full max-w-lg animate-in fade-in zoom-in duration-300 border border-slate-100 dark:border-slate-800">
               <div className="flex justify-between items-center mb-10">
                 <div>
-                    <h4 className="text-3xl font-black text-slate-900 tracking-tight">{editingId ? 'Update' : 'New'} Transaction</h4>
-                    <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">Transaction type: {form.type}</p>
+                    <h4 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">{editingId ? 'Update' : 'New'} Transaction</h4>
+                    <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">Type: {form.type}</p>
                 </div>
                 <button onClick={() => setShowForm(false)} className="bg-slate-100 p-3 rounded-full text-slate-400 hover:text-slate-900 transition-all"><X size={24} /></button>
               </div>
@@ -233,38 +330,67 @@ function App() {
               <form onSubmit={handleSubmit} className="space-y-6">
                 <div>
                     <label className="text-[10px] font-black text-slate-400 uppercase ml-2 mb-2 block tracking-widest">Description</label>
-                    <input className="w-full p-5 bg-slate-50 border-0 rounded-[1.5rem] focus:ring-4 ring-indigo-500/10 transition-all font-bold text-slate-800" placeholder="E.g. Monthly Internet Bill" value={form.title} onChange={e => setForm({...form, title: e.target.value})} required />
+                    <input className="w-full p-5 bg-slate-50 dark:bg-slate-800/50 border-0 rounded-[1.5rem] focus:ring-4 ring-indigo-500/10 transition-all font-bold text-slate-800 dark:text-slate-200 outline-none" placeholder="E.g. Monthly Internet Bill" value={form.title} onChange={e => setForm({...form, title: e.target.value})} required />
                 </div>
                 
-                <div>
-                    <label className="text-[10px] font-black text-slate-400 uppercase ml-2 mb-2 block tracking-widest">Amount (INR)</label>
-                    <input type="number" className="w-full p-5 bg-slate-50 border-0 rounded-[1.5rem] focus:ring-4 ring-indigo-500/10 transition-all font-bold text-slate-800" placeholder="0.00" value={form.amount} onChange={e => setForm({...form, amount: e.target.value})} required />
+                <div className="grid grid-cols-2 gap-4">
+                    <div>
+                        <label className="text-[10px] font-black text-slate-400 uppercase ml-2 mb-2 block tracking-widest">Amount (INR)</label>
+                        <input type="number" min="1" step="any" onKeyDown={(e) => ['e', 'E', '+', '-'].includes(e.key) && e.preventDefault()} className="w-full p-5 bg-slate-50 dark:bg-slate-800/50 border-0 rounded-[1.5rem] focus:ring-4 ring-indigo-500/10 transition-all font-bold text-slate-800 dark:text-slate-200 outline-none" placeholder="0.00" value={form.amount} onChange={e => setForm({...form, amount: e.target.value})} required />
+                    </div>
+                    <div>
+                        <label className="text-[10px] font-black text-slate-400 uppercase ml-2 mb-2 block tracking-widest">Date</label>
+                        <input type="date" className="w-full p-5 bg-slate-50 dark:bg-slate-800/50 border-0 rounded-[1.5rem] focus:ring-4 ring-indigo-500/10 transition-all font-bold text-slate-500 dark:text-slate-400 outline-none" value={form.date} onChange={e => setForm({...form, date: e.target.value})} required />
+                    </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-4">
                     <div>
                         <label className="text-[10px] font-black text-slate-400 uppercase ml-2 mb-2 block tracking-widest">Category</label>
-                        <select className="w-full p-5 bg-slate-50 border-0 rounded-[1.5rem] font-bold text-slate-700 appearance-none" value={form.category} onChange={e => setForm({...form, category: e.target.value})}>
-                            <option value="Food">🍔 Food</option>
-                            <option value="Salary">💰 Salary</option>
-                            <option value="Rent">🏠 Rent/Bill</option>
-                            <option value="Transport">🚗 Transport</option>
-                            <option value="Shopping">🛍️ Shopping</option>
+                        <select className="w-full p-5 bg-slate-50 dark:bg-slate-800/50 border-0 rounded-[1.5rem] font-bold text-slate-700 dark:text-slate-300 outline-none appearance-none" value={form.category} onChange={e => setForm({...form, category: e.target.value})}>
+                            {form.type === 'income' && (
+                                <>
+                                    <option value="Salary">💰 Salary</option>
+                                    <option value="Freelance">💻 Freelance</option>
+                                    <option value="Gift">🎁 Gift</option>
+                                    <option value="Other">✨ Other</option>
+                                </>
+                            )}
+                            {form.type === 'expense' && (
+                                <>
+                                    <option value="Food">🍔 Food</option>
+                                    <option value="Rent">🏠 Rent/Bill</option>
+                                    <option value="Transport">🚗 Transport</option>
+                                    <option value="Shopping">🛍️ Shopping</option>
+                                    <option value="Travel">✈️ Travel</option>
+                                    <option value="Other">✨ Other</option>
+                                </>
+                            )}
+                            {form.type === 'investment' && (
+                                <>
+                                    <option value="SIP">📈 SIP</option>
+                                    <option value="Mutual Fund">🏢 Mutual Fund</option>
+                                    <option value="Stock">📊 Stock Market</option>
+                                    <option value="Gold">🟡 Gold</option>
+                                    <option value="Crypto">₿ Crypto</option>
+                                </>
+                            )}
                         </select>
                     </div>
                     {form.type === 'expense' && (
                         <div>
                             <label className="text-[10px] font-black text-slate-400 uppercase ml-2 mb-2 block tracking-widest">Need vs Want</label>
-                            <select className="w-full p-5 bg-slate-50 border-0 rounded-[1.5rem] font-bold text-slate-700 appearance-none" value={form.tag} onChange={e => setForm({...form, tag: e.target.value})}>
+                            <select className="w-full p-5 bg-slate-50 dark:bg-slate-800/50 border-0 rounded-[1.5rem] font-bold text-slate-700 dark:text-slate-300 outline-none appearance-none" value={form.tag} onChange={e => setForm({...form, tag: e.target.value})}>
                                 <option value="Need">🛡️ Need</option>
                                 <option value="Want">🎨 Want</option>
+                                <option value="None">None</option>
                             </select>
                         </div>
                     )}
                 </div>
 
                 <button type="submit" className="w-full bg-slate-900 text-white p-6 rounded-[2rem] font-black uppercase tracking-[0.2em] shadow-2xl hover:bg-indigo-600 transition-all duration-500 mt-6 transform active:scale-95">
-                  {editingId ? 'Update Record' : 'Add to Wallet'}
+                  {editingId ? 'Update Record' : 'Save Transaction'}
                 </button>
               </form>
             </div>

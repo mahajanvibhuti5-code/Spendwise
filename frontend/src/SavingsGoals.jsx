@@ -42,9 +42,9 @@ const SavingsGoals = ({ goals, refresh }) => {
   };
 
   return (
-    <div className="bg-white p-8 rounded-[2.5rem] shadow-sm border border-slate-100">
+    <div className="bg-white dark:bg-slate-900 p-8 rounded-[2.5rem] shadow-sm border border-slate-100 dark:border-slate-800">
       <div className="flex justify-between items-center mb-6">
-        <h4 className="text-xl font-bold text-slate-800 flex items-center gap-2">
+        <h4 className="text-xl font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
           <Target className="text-indigo-600" /> Savings
         </h4>
         <button 
@@ -57,9 +57,9 @@ const SavingsGoals = ({ goals, refresh }) => {
 
       {/* QUICK ADD GOAL FORM */}
       {showAdd && (
-        <form onSubmit={handleAddGoal} className="mb-8 p-5 bg-slate-50 rounded-3xl border border-slate-100 space-y-3 animate-in fade-in slide-in-from-top-4 duration-300">
+        <form onSubmit={handleAddGoal} className="mb-8 p-5 bg-slate-50 dark:bg-slate-800/50 rounded-3xl border border-slate-100 dark:border-slate-800 space-y-3 animate-in fade-in slide-in-from-top-4 duration-300">
           <input 
-            className="w-full p-3 bg-white border-0 rounded-xl text-sm font-medium focus:ring-2 ring-indigo-500"
+            className="w-full p-3 bg-white dark:bg-slate-900 border-0 rounded-xl text-sm font-medium focus:ring-2 ring-indigo-500"
             placeholder="Goal Title (e.g. New iPhone)"
             value={newGoal.title}
             onChange={e => setNewGoal({...newGoal, title: e.target.value})}
@@ -67,13 +67,13 @@ const SavingsGoals = ({ goals, refresh }) => {
           />
           <input 
             type="number"
-            className="w-full p-3 bg-white border-0 rounded-xl text-sm font-medium focus:ring-2 ring-indigo-500"
+            className="w-full p-3 bg-white dark:bg-slate-900 border-0 rounded-xl text-sm font-medium focus:ring-2 ring-indigo-500"
             placeholder="Target Amount (₹)"
             value={newGoal.target}
             onChange={e => setNewGoal({...newGoal, target: e.target.value})}
             required
           />
-          <button type="submit" className="w-full bg-indigo-600 text-white p-3 rounded-xl font-bold text-xs uppercase tracking-widest shadow-lg shadow-indigo-100">
+          <button type="submit" className="w-full bg-indigo-600 text-white p-3 rounded-xl font-bold text-xs uppercase tracking-widest shadow-lg">
             Create Goal
           </button>
         </form>
@@ -89,7 +89,7 @@ const SavingsGoals = ({ goals, refresh }) => {
             return (
               <div key={goal._id} className="group relative">
                 <div className="flex justify-between items-center mb-2">
-                  <span className="font-bold text-slate-700 text-sm">{goal.title}</span>
+                  <span className="font-bold text-slate-700 dark:text-slate-300 text-sm">{goal.title}</span>
                   <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-all duration-300">
                     <button onClick={() => updateProgress(goal)} className="p-1.5 bg-emerald-50 text-emerald-600 rounded-lg hover:bg-emerald-600 hover:text-white transition shadow-sm">
                       <PlusCircle size={14} />
@@ -99,7 +99,7 @@ const SavingsGoals = ({ goals, refresh }) => {
                     </button>
                   </div>
                 </div>
-                <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
+                <div className="w-full bg-slate-100 dark:bg-slate-800 h-2.5 rounded-full overflow-hidden">
                   <div 
                     className="bg-indigo-600 h-full transition-all duration-1000 shadow-[0_0_10px_rgba(79,70,229,0.3)]" 
                     style={{ width: `${percent}%` }}
