@@ -3,8 +3,16 @@ import axios from 'axios';
 import { CalendarClock, Plus, X, Trash2, PauseCircle, PlayCircle, RefreshCw } from 'lucide-react';
 
 const RecurringTransactions = ({ recurring, refresh }) => {
+  const calculateNextDate = (frequency) => {
+    const d = new Date();
+    if (frequency === 'weekly') d.setDate(d.getDate() + 7);
+    else if (frequency === 'monthly') d.setMonth(d.getMonth() + 1);
+    else if (frequency === 'yearly') d.setFullYear(d.getFullYear() + 1);
+    return d.toISOString().split('T')[0];
+  };
+
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ title: '', amount: '', type: 'expense', category: 'Other', frequency: 'monthly', nextDate: new Date().toISOString().split('T')[0] });
+  const [form, setForm] = useState({ title: '', amount: '', type: 'expense', category: 'Other', frequency: 'monthly', nextDate: calculateNextDate('monthly') });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -12,7 +20,7 @@ const RecurringTransactions = ({ recurring, refresh }) => {
       await axios.post('http://localhost:5000/api/recurring', form);
       setShowForm(false);
       if (refresh) refresh();
-      setForm({ title: '', amount: '', type: 'expense', category: 'Other', frequency: 'monthly', nextDate: new Date().toISOString().split('T')[0] });
+      setForm({ title: '', amount: '', type: 'expense', category: 'Other', frequency: 'monthly', nextDate: calculateNextDate('monthly') });
     } catch (err) {
       alert("Error saving recurring transaction");
     }
@@ -142,7 +150,7 @@ const RecurringTransactions = ({ recurring, refresh }) => {
                   </div>
                   <div>
                      <label className="text-[10px] font-black text-slate-400 uppercase ml-2 mb-2 block tracking-widest">Frequency</label>
-                     <select className="w-full p-4 bg-slate-50 dark:bg-slate-800 border-0 rounded-2xl focus:ring-2 ring-indigo-500/20 font-bold text-slate-700 dark:text-slate-200 outline-none" value={form.frequency} onChange={e => setForm({...form, frequency: e.target.value})}>
+                     <select className="w-full p-4 bg-slate-50 dark:bg-slate-800 border-0 rounded-2xl focus:ring-2 ring-indigo-500/20 font-bold text-slate-700 dark:text-slate-200 outline-none" value={form.frequency} onChange={e => setForm({...form, frequency: e.target.value, nextDate: calculateNextDate(e.target.value)})}>
                         <option value="weekly">Weekly</option>
                         <option value="monthly">Monthly</option>
                         <option value="yearly">Yearly</option>

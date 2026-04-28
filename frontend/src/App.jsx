@@ -1,15 +1,19 @@
 import React, { useState, useContext } from 'react';
 import axios from 'axios';
-import { IndianRupee, Plus, Trash2, Edit2, Wallet, PieChart as ChartIcon, LayoutDashboard, LogOut, ArrowUpCircle, ArrowDownCircle, TrendingUp, X, Clock, Calendar, RefreshCcw, ListFilter, Sun, Moon, Monitor, CheckCircle, Menu, AlertTriangle } from 'lucide-react';
+import { IndianRupee, Plus, Trash2, Edit2, Wallet, PieChart as ChartIcon, LayoutDashboard, LogOut, ArrowUpCircle, ArrowDownCircle, TrendingUp, X, Clock, Calendar, RefreshCcw, ListFilter, Sun, Moon, Monitor, CheckCircle, Menu, AlertTriangle, Upload, Download, Users } from 'lucide-react';
+import Papa from 'papaparse';
 import Analytics from './Analytics';
+import ReportModal from './ReportModal';
 import Auth from './Auth';
 import Landing from './Landing';
 import SavingsGoals from './SavingsGoals';
 import Investments from './Investments';
 import BudgetOverview from './BudgetOverview';
-import MonthlyMoneyMeters from './MonthlyMoneyMeters';
+import VisualizationSuite from './VisualizationSuite';
 import CalendarWidget from './CalendarWidget';
 import RecurringTransactions from './RecurringTransactions';
+import Chatbot from './Chatbot';
+import Groups from './Groups';
 import { GlobalContext } from './context/GlobalState';
 import { ThemeContext } from './context/ThemeContext';
 
@@ -25,12 +29,73 @@ function App() {
   const [transactionFilter, setTransactionFilter] = useState('All');
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [toast, setToast] = useState(null);
+  const [showReportModal, setShowReportModal] = useState(false);
 
   const [form, setForm] = useState({ title: '', amount: '', date: new Date().toISOString().split('T')[0], category: 'Food', type: 'expense', tag: 'Need' });
 
   const showToast = (message, type = 'success') => {
       setToast({ message, type });
       setTimeout(() => setToast(null), 4000);
+  };
+
+  const handleFileUpload = async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      if (file.name.toLowerCase().endsWith('.pdf')) {
+          const formData = new FormData();
+          formData.append('file', file);
+          
+          try {
+              const res = await axios.post('http://localhost:5000/api/transactions/upload-pdf', formData, {
+                  headers: { 'Content-Type': 'multipart/form-data' }
+              });
+              showToast(`Successfully imported ${res.data.length} transactions from PDF!`);
+              fetchData();
+          } catch (err) {
+              showToast(err.response?.data?.error || "Failed to import PDF", "warning");
+          }
+      } else {
+          Papa.parse(file, {
+              header: true,
+              skipEmptyLines: true,
+              complete: async (results) => {
+                  try {
+                      const data = results.data
+                          .filter(row => (row.Title || row.title) && (row.Amount || row.amount))
+                          .map(row => {
+                              let rawType = String(row.Type || row.type || '').toLowerCase().trim();
+                              let typeValue = ['income', 'expense', 'investment'].includes(rawType) ? rawType : (rawType.includes('inc') ? 'income' : rawType.includes('inv') ? 'investment' : 'expense');
+                              
+                              let rawTag = String(row.Tag || row.tag || '').trim();
+                              let tagValue = rawTag ? (rawTag.charAt(0).toUpperCase() + rawTag.slice(1).toLowerCase()) : 'None';
+                              if (!['Need', 'Want', 'None'].includes(tagValue)) tagValue = 'None';
+
+                              return {
+                                  title: String(row.Title || row.title).trim(),
+                                  amount: Number(String(row.Amount || row.amount).replace(/[^\d.-]/g, '')),
+                                  category: String(row.Category || row.category || 'Other').trim(),
+                                  type: typeValue,
+                                  tag: tagValue,
+                                  date: new Date().toISOString()
+                              };
+                          });
+
+                      if (data.length === 0) {
+                          showToast("No valid rows found in CSV", "warning");
+                          return;
+                      }
+
+                      await axios.post('http://localhost:5000/api/transactions/bulk', data);
+                      showToast(`Successfully imported ${data.length} transactions!`);
+                      fetchData();
+                  } catch (err) {
+                      showToast(err.response?.data?.details || err.response?.data?.error || err.message || "Failed to import CSV", "warning");
+                  }
+              }
+          });
+      }
+      e.target.value = null;
   };
 
   const handleSubmit = async (e) => {
@@ -103,7 +168,7 @@ function App() {
           <div className={`flex items-center ${isSidebarOpen ? 'justify-between' : 'justify-center'} mb-12`}>
             {isSidebarOpen && (
               <div className="flex items-center gap-3 overflow-hidden">
-                <div className="bg-indigo-500 p-2.5 rounded-2xl shadow-lg shadow-indigo-500/20 shrink-0"><Wallet size={24} /></div>
+                <img src="/logo.jpeg" alt="SpendWise Logo" className="w-10 h-10 object-cover rounded-2xl shadow-lg shadow-indigo-500/20 shrink-0" />
                 <h1 className="text-2xl font-black tracking-tighter italic uppercase text-indigo-400 whitespace-nowrap">SpendWise</h1>
               </div>
             )}
@@ -123,6 +188,9 @@ function App() {
             </button>
             <button onClick={() => setView('budget')} title="Budget" className={`w-full flex items-center ${isSidebarOpen ? 'gap-3 px-4' : 'justify-center'} py-4 rounded-2xl transition-all duration-300 ${view === 'budget' ? 'bg-indigo-600 shadow-xl shadow-indigo-500/20' : 'hover:bg-slate-800 opacity-60'}`}>
               <CheckCircle size={20} /> {isSidebarOpen && <span className="font-bold whitespace-nowrap">Budget</span>}
+            </button>
+            <button onClick={() => setView('groups')} title="Groups" className={`w-full flex items-center ${isSidebarOpen ? 'gap-3 px-4' : 'justify-center'} py-4 rounded-2xl transition-all duration-300 ${view === 'groups' ? 'bg-indigo-600 shadow-xl shadow-indigo-500/20 text-white' : 'hover:bg-slate-800 opacity-60 text-slate-300'}`}>
+              <Users size={20} /> {isSidebarOpen && <span className="font-bold whitespace-nowrap">Groups</span>}
             </button>
             <button onClick={() => setView('recurring')} title="Recurring" className={`w-full flex items-center ${isSidebarOpen ? 'gap-3 px-4' : 'justify-center'} py-4 rounded-2xl transition-all duration-300 ${view === 'recurring' ? 'bg-emerald-600 shadow-xl shadow-emerald-500/20 text-white' : 'hover:bg-slate-800 opacity-60 text-slate-300'}`}>
               <RefreshCcw size={20} /> {isSidebarOpen && <span className="font-bold text-emerald-100 whitespace-nowrap">Recurring</span>}
@@ -250,17 +318,36 @@ function App() {
         ) : view === 'transactions' ? (
           
           <div className="space-y-8 animate-in fade-in duration-500">
-             <div className="flex justify-between items-center mb-6">
-                <h2 className="text-4xl font-black text-slate-900 dark:text-white tracking-tight">History</h2>
-                <select className="p-3 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold focus:outline-indigo-500 shadow-sm dark:text-white" value={transactionFilter} onChange={e => setTransactionFilter(e.target.value)}>
-                    <option value="All">All Types</option>
-                    <option value="Income">Income Only</option>
-                    <option value="Expense">Expenses Only</option>
-                    <option value="Investment">Investments Only</option>
-                </select>
-             </div>
+             <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center gap-4 mb-8 bg-white dark:bg-slate-900 p-6 rounded-[2.5rem] border border-slate-100 dark:border-slate-800 shadow-sm">
+                <h2 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">Transaction History</h2>
+                
+                <div className="flex flex-wrap items-center gap-4 w-full xl:w-auto">
+                    {/* CSV/PDF Upload Input */}
+                    <input type="file" id="csv-upload" accept=".csv, .pdf" className="hidden" onChange={handleFileUpload} />
+                    
+                    <button 
+                        onClick={() => document.getElementById('csv-upload').click()}
+                        className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white px-6 py-3 rounded-2xl font-bold transition-all hover:scale-105 shadow-lg shadow-blue-500/20"
+                    >
+                        <Upload size={18} /> Import
+                    </button>
+                    
+                    <button 
+                        onClick={() => setShowReportModal(true)}
+                        className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-gradient-to-r from-violet-600 to-indigo-500 hover:from-violet-500 hover:to-indigo-400 text-white px-6 py-3 rounded-2xl font-bold transition-all hover:scale-105 shadow-lg shadow-indigo-500/20"
+                    >
+                        <Download size={18} /> Export
+                    </button>
 
-             <MonthlyMoneyMeters transactions={transactions} />
+                    <select className="flex-1 sm:flex-none p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold focus:outline-indigo-500 shadow-sm dark:text-white appearance-none" value={transactionFilter} onChange={e => setTransactionFilter(e.target.value)}>
+                        <option value="All">All Types</option>
+                        <option value="Income">Income Only</option>
+                        <option value="Expense">Expenses Only</option>
+                        <option value="Investment">Investments Only</option>
+                    </select>
+                </div>
+             </div>
+             <VisualizationSuite transactions={transactions} />
 
              <div className="bg-white dark:bg-slate-900 p-8 rounded-[3rem] shadow-sm border border-slate-100 dark:border-slate-800 min-h-[500px]">
                 {filteredTransactions.length === 0 ? (
@@ -300,6 +387,8 @@ function App() {
           <BudgetOverview transactions={transactions} budgets={budgets} refresh={fetchData} />
         ) : view === 'recurring' ? (
           <RecurringTransactions recurring={recurring} refresh={fetchData} />
+        ) : view === 'groups' ? (
+          <Groups />
         ) : (
           <Investments transactions={transactions} refresh={fetchData} />
         )}
@@ -313,6 +402,11 @@ function App() {
                <button onClick={() => setToast(null)} className="ml-4 opacity-50 hover:opacity-100 transition-opacity"><X size={16}/></button>
             </div>
           </div>
+        )}
+
+        {/* --- GLOBAL REPORT MODAL --- */}
+        {showReportModal && (
+            <ReportModal transactions={transactions} onClose={() => setShowReportModal(false)} />
         )}
 
         {/* --- GLOBAL TRANSACTION MODAL --- */}
@@ -396,6 +490,7 @@ function App() {
             </div>
           </div>
         )}
+        <Chatbot transactions={transactions} />
       </main>
     </div>
   );

@@ -4,9 +4,33 @@ import {
   Sun, Moon, ArrowRight, Star, ShieldCheck, Activity, BrainCircuit, Monitor
 } from 'lucide-react';
 import { ThemeContext } from './context/ThemeContext';
+import { GlobalContext } from './context/GlobalState';
+import { motion, useMotionValue, useTransform } from 'framer-motion';
 
 const Landing = ({ onAuthClick }) => {
   const { theme, setTheme } = useContext(ThemeContext);
+  const globalContext = useContext(GlobalContext);
+  const user = globalContext ? globalContext.user : null;
+
+  // Card Animation logic
+  const x = useMotionValue(0);
+  const y = useMotionValue(0);
+
+  const rotateX = useTransform(y, [-100, 100], [15, -15]);
+  const rotateY = useTransform(x, [-100, 100], [-15, 15]);
+
+  const handleMouseMove = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    x.set(e.clientX - centerX);
+    y.set(e.clientY - centerY);
+  };
+
+  const handleMouseLeave = () => {
+    x.set(0);
+    y.set(0);
+  };
 
   const toggleTheme = () => {
     if (theme === 'dark') setTheme('light');
@@ -23,9 +47,7 @@ const Landing = ({ onAuthClick }) => {
       {/* Navigation Bar */}
       <nav className="relative z-50 flex items-center justify-between p-6 md:px-12 lg:px-24">
         <div className="flex items-center gap-3">
-          <div className="bg-emerald-500 p-2 rounded-xl shadow-lg shadow-emerald-500/20">
-            <Wallet size={24} className="text-white" />
-          </div>
+          <img src="/logo.jpeg" alt="SpendWise Logo" className="w-10 h-10 object-cover rounded-xl shadow-lg shadow-emerald-500/20" />
           <span className="text-2xl font-black tracking-tighter italic uppercase text-slate-900 dark:text-white">SpendWise</span>
         </div>
         
@@ -206,6 +228,107 @@ const Landing = ({ onAuthClick }) => {
                 </div>
              </div>
           </div>
+      </section>
+
+      {/* Future Vision Section */}
+      <section className="relative z-20 w-full bg-[#020617] text-slate-50 py-32 overflow-hidden border-t border-slate-800">
+        <div className="absolute top-0 right-0 w-[800px] h-[800px] bg-orange-500/10 rounded-full blur-[150px] mix-blend-screen pointer-events-none"></div>
+        <div className="max-w-7xl mx-auto px-6 md:px-12 relative z-10 flex flex-col lg:flex-row items-center gap-20">
+          
+          {/* Left: 3D Interactive Card */}
+          <div className="flex-1 w-full flex justify-center perspective-1000">
+            <motion.div 
+              style={{ rotateX, rotateY, transformStyle: "preserve-3d" }}
+              onMouseMove={handleMouseMove}
+              onMouseLeave={handleMouseLeave}
+              className="relative w-full max-w-[420px] aspect-[1.586/1] rounded-3xl overflow-hidden shadow-[0_20px_50px_rgba(99,102,241,0.2)] hover:shadow-[0_30px_60px_rgba(99,102,241,0.3)] transition-shadow duration-500 border border-white/10 group cursor-pointer"
+            >
+              <img src="/virtual-card-bg.jpeg" alt="SpendWise Virtual Card" className="absolute inset-0 w-full h-full object-cover z-0" />
+              
+              <div className="absolute inset-0 bg-gradient-to-tr from-black/60 via-transparent to-white/10 z-10"></div>
+              
+              <div className="absolute inset-0 p-6 flex flex-col justify-between z-20" style={{ transform: "translateZ(30px)" }}>
+                <div className="flex justify-between items-start">
+                  <span className="text-xl font-black italic tracking-tighter uppercase text-white/90 shadow-sm drop-shadow-md">SpendWise</span>
+                  <Wallet size={28} className="text-white/80" />
+                </div>
+                
+                <div className="space-y-4">
+                  <div className="flex gap-4 items-center">
+                    <div className="w-12 h-8 bg-gradient-to-br from-yellow-200 to-yellow-600 rounded-md shadow-inner border border-yellow-300/50"></div>
+                    <Monitor size={20} className="text-white/60 rotate-90" />
+                  </div>
+                  <div className="font-mono text-2xl tracking-[0.2em] text-white/90 drop-shadow-md tabular-nums">
+                    **** **** **** 4209
+                  </div>
+                  <div className="flex justify-between items-end">
+                    <div>
+                      <p className="text-[9px] uppercase tracking-widest text-white/60 mb-1">Card Holder</p>
+                      <p className="font-bold tracking-widest text-white/90 drop-shadow-md uppercase">
+                        {user?.name ? user.name.toUpperCase() : 'SPENDWISE MEMBER'}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[9px] uppercase tracking-widest text-white/60 mb-1">Expires</p>
+                      <p className="font-bold tracking-widest text-white/90 drop-shadow-md">02/30</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+
+          {/* Right: Vision Copy & Bento Grid */}
+          <div className="flex-1 w-full">
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-orange-500/30 bg-orange-500/10 text-orange-400 font-bold text-[10px] uppercase tracking-[0.2em] mb-6">
+              <ShieldCheck size={14} /> The Future Vision
+            </div>
+            
+            <h2 className="text-4xl md:text-5xl font-black tracking-tight mb-6 leading-tight">
+              The Card That <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-500 to-yellow-500">Enforces Your Budget.</span>
+            </h2>
+            
+            <p className="text-slate-400 text-lg mb-10 leading-relaxed font-medium">
+              Top up your SpendWise virtual card at the start of the month. Our AI automatically allocates your funds based on your 50/30/20 goals. If you spend too much on 'Wants,' the card nudges you back to your 'Investment' goals.
+            </p>
+
+            {/* Reward System Bento Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-10">
+              <div className="bg-slate-900/50 border border-slate-800 p-6 rounded-2xl hover:bg-slate-800 transition-colors duration-300 sm:col-span-2 relative overflow-hidden group">
+                 <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity group-hover:scale-110 duration-500 text-orange-500"><TrendingUp size={80} /></div>
+                 <div className="flex items-center gap-3 mb-3 relative z-10">
+                    <div className="p-2 bg-orange-500/20 text-orange-500 rounded-lg"><TrendingUp size={20} /></div>
+                    <h4 className="font-black text-white text-lg">The Ultimate Wealth Builder</h4>
+                 </div>
+                 <p className="text-slate-400 text-sm leading-relaxed relative z-10">Complete 1 year of consistent investing and receive <span className="text-orange-400 font-bold">7% Extra Interest monthly</span>. The card that rewards discipline.</p>
+              </div>
+              
+              <div className="bg-slate-900/50 border border-slate-800 p-5 rounded-2xl hover:bg-slate-800 transition-colors duration-300">
+                 <div className="flex items-center gap-2 mb-2">
+                    <Activity size={16} className="text-emerald-400" />
+                    <h4 className="font-bold text-white text-sm">6-Month SIP Streak</h4>
+                 </div>
+                 <p className="text-slate-400 text-xs leading-relaxed">Maintain your SIP for 180 days and unlock a <span className="text-emerald-400 font-bold">3% Bonus Return</span> on your portfolio.</p>
+              </div>
+
+              <div className="bg-slate-900/50 border border-slate-800 p-5 rounded-2xl hover:bg-slate-800 transition-colors duration-300">
+                 <div className="flex items-center gap-2 mb-2">
+                    <PieChart size={16} className="text-indigo-400" />
+                    <h4 className="font-bold text-white text-sm">Point-to-Cash Engine</h4>
+                 </div>
+                 <p className="text-slate-400 text-xs leading-relaxed">Spend ₹100 = 100 Points. 100 Points = ₹1. <span className="text-indigo-400 font-bold tabular-nums">Auto-reinvested</span> into your SIP.</p>
+              </div>
+            </div>
+
+            <button 
+              onClick={onAuthClick}
+              className="px-8 py-4 rounded-full bg-slate-900 text-white font-bold tracking-wide border border-slate-700 hover:border-orange-500 hover:bg-slate-800 hover:shadow-[0_0_20px_rgba(249,115,22,0.3)] transition-all duration-300 group flex items-center gap-3"
+            >
+              Join the Card Waitlist <ArrowRight size={18} className="group-hover:translate-x-1 transition-transform text-orange-500" />
+            </button>
+            
+          </div>
+        </div>
       </section>
 
       {/* Social Proof */}
